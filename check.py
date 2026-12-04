@@ -3,6 +3,7 @@ import requests, json, os, re, time
 URL = "https://egy.voxcinemas.com/showtimes?c=city-centre-almaza&m=avengers-doomsday-infinity-vision"
 TOKEN = os.environ["TOKEN"]
 CHAT_IDS = [c.strip() for c in os.environ["CHAT_ID"].split(",") if c.strip()]
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 FILE = "seen.json"
 TEST = False
 HEADERS = {
@@ -12,7 +13,7 @@ HEADERS = {
 }
 
 
-def send(text):
+def send_telegram(text):
     for cid in CHAT_IDS:
         try:
             requests.get(
@@ -21,12 +22,34 @@ def send(text):
                 timeout=20,
             )
         except Exception as e:
-            print("فشل الإرسال:", type(e).__name__)
+            print("تليجرام فشل:", type(e).__name__)
+
+
+def send_ntfy(text, priority=3, click=None):
+    if not NTFY_TOPIC:
+        return
+    body = {
+        "topic": NTFY_TOPIC,
+        "message": text,
+        "title": "Doomsday",
+        "priority": priority,
+    }
+    if click:
+        body["click"] = click
+    try:
+        requests.post("https://ntfy.sh", json=body, timeout=20)
+    except Exception as e:
+        print("ntfy فشل:", type(e).__name__)
+
+
+def send(text, priority=3, click=None):
+    send_telegram(text)
+    send_ntfy(text, priority, click)
 
 
 def alert(text, times=5, gap=15):
     for i in range(times):
-        send(f"🚨 ({i + 1}/{times}) {text}\n{URL}")
+        send(f"🚨 ({i + 1}/{times}) {text}\n{URL}", priority=5, click=URL)
         if i < times - 1:
             time.sleep(gap)
 
