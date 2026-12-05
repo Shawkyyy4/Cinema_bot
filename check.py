@@ -82,15 +82,15 @@ clean = re.sub(r"\s+", " ", clean).lower()
 
 pattern = r"(?:mon|tue|wed|thu|fri|sat|sun)\s*\d{1,2}\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)"
 days = list(dict.fromkeys(re.findall(pattern, clean)))
-day_open = re.search(r"fri\s*25\s*dec", clean) is not None
+day_open = re.search(r"tue\s*29\s*dec", clean) is not None
 
 print("status", r.status_code)
 print("الأيام اللي لقيتها:", days)
-print("يوم 25 ظهر:", day_open)
+print("يوم 29 ظهر:", day_open)
 
-if day_open and not state.get("day25"):
-    state["day25"] = True
+if day_open and not state.get("day29"):
+    state["day29"] = True
     json.dump(state, open(FILE, "w"))
-    alert("حفلات Doomsday Infinity Vision يوم الجمعة 25 ديسمبر نزلت، الحق احجز")
+    alert("حفلات Doomsday Infinity Vision يوم التلات 29 ديسمبر نزلت، الحق احجز")
 
 json.dump(state, open(FILE, "w"))
