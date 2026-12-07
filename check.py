@@ -1,6 +1,6 @@
 import requests, json, os, re, time
 
-URL = "https://egy.voxcinemas.com/showtimes?c=city-centre-almaza&m=avengers-doomsday-infinity-vision"
+URL = "https://egy.voxcinemas.com/showtimes?c=city-centre-almaza&c=mall-of-egypt&m=avengers-doomsday-infinity-vision"
 TOKEN = os.environ["TOKEN"]
 CHAT_IDS = [c.strip() for c in os.environ["CHAT_ID"].split(",") if c.strip()]
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
@@ -91,6 +91,6 @@ print("يوم 29 ظهر:", day_open)
 if day_open and not state.get("day29"):
     state["day29"] = True
     json.dump(state, open(FILE, "w"))
-    alert("حفلات Doomsday Infinity Vision يوم التلات 29 ديسمبر نزلت، الحق احجز")
+    alert("حفلات Doomsday Infinity Vision يوم التلات 29 ديسمبر نزلت في الماظة أو مول مصر، افتح وشوف")
 
 json.dump(state, open(FILE, "w"))
