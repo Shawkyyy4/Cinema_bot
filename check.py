@@ -82,15 +82,20 @@ clean = re.sub(r"\s+", " ", clean).lower()
 
 pattern = r"(?:mon|tue|wed|thu|fri|sat|sun)\s*\d{1,2}\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)"
 days = list(dict.fromkeys(re.findall(pattern, clean)))
-day_open = re.search(r"thu\s*24\s*dec", clean) is not None
+thu24 = re.search(r"thu\s*24\s*dec", clean) is not None
+fri25 = re.search(r"fri\s*25\s*dec", clean) is not None
 
 print("status", r.status_code)
 print("الأيام اللي لقيتها:", days)
-print("يوم 24 ظهر:", day_open)
+print("الخميس 24 ظهر بتاريخه:", thu24, "| الجمعة 25 ظهرت:", fri25)
 
-if day_open and not state.get("day24"):
-    state["day24"] = True
+if (thu24 or fri25) and not state.get("thu_open"):
+    state["thu_open"] = True
     json.dump(state, open(FILE, "w"))
-    alert("حفلات Doomsday Infinity Vision يوم الخميس 24 ديسمبر نزلت في الماظة أو مول مصر، افتح وشوف")
+    if thu24:
+        msg = "حفلات Doomsday Infinity Vision يوم الخميس 24 ديسمبر نزلت في الماظة أو مول مصر، افتح وشوف"
+    else:
+        msg = "ظهر يوم الجمعة 25 ديسمبر في حفلات Doomsday Infinity Vision، يعني الخميس 24 غالباً اتفتح كمان (بيظهر كلمة Tomorrow). افتح وشوف"
+    alert(msg)
 
 json.dump(state, open(FILE, "w"))
