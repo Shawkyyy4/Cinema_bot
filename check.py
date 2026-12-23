@@ -1,11 +1,15 @@
 import requests, json, os, re, time
 
-URL = "https://egy.voxcinemas.com/showtimes?c=city-centre-almaza&c=mall-of-egypt&m=avengers-doomsday-infinity-vision"
+URL = "https://egy.voxcinemas.com/showtimes?c=city-centre-almaza&c=mall-of-egypt&m=avengers-doomsday-infinity-vision&d=20261224"
 TOKEN = os.environ["TOKEN"]
 CHAT_IDS = [c.strip() for c in os.environ["CHAT_ID"].split(",") if c.strip()]
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 FILE = "seen.json"
 TEST = False
+CINEMAS = ["city centre almaza", "mall of egypt"]
+NAMES = {"city centre almaza": "الماظة", "mall of egypt": "مول مصر"}
+INITIAL = {"city centre almaza": ["11:15am", "3:00pm", "6:45pm"]}
+TIME_RE = r"\d{1,2}:\d{2}\s*[ap]m"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
     "Accept": "text/html,application/xhtml+xml",
@@ -54,13 +58,22 @@ def alert(text, times=5, gap=15):
             time.sleep(gap)
 
 
+def max_times(clean, cinema):
+    for m in re.finditer(re.escape(cinema), clean):
+        chunk = clean[m.end(): m.end() + 800]
+        for other in CINEMAS:
+            if other != cinema:
+                i = chunk.find(other)
+                if i != -1:
+                    chunk = chunk[:i]
+        mm = re.search(r"\bmax\b((?:\s*" + TIME_RE + r")+)", chunk)
+        if mm:
+            found = re.findall(TIME_RE, mm.group(1))
+            return [re.sub(r"\s+", "", t) for t in found]
+    return None
+
+
 is_manual = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-
-if is_manual:
-    send("البوت شغال ✅")
-
-if TEST and is_manual:
-    alert("ده اختبار بس، متقلقش")
 
 state = json.load(open(FILE)) if os.path.exists(FILE) else {}
 
@@ -80,22 +93,39 @@ if r is None:
 clean = re.sub(r"<[^>]+>", " ", r.text)
 clean = re.sub(r"\s+", " ", clean).lower()
 
-pattern = r"(?:mon|tue|wed|thu|fri|sat|sun)\s*\d{1,2}\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)"
-days = list(dict.fromkeys(re.findall(pattern, clean)))
-thu24 = re.search(r"thu\s*24\s*dec", clean) is not None
-fri25 = re.search(r"fri\s*25\s*dec", clean) is not None
+print("status", r.status_code, "| حجم الصفحة", len(clean))
 
-print("status", r.status_code)
-print("الأيام اللي لقيتها:", days)
-print("الخميس 24 ظهر بتاريخه:", thu24, "| الجمعة 25 ظهرت:", fri25)
+current = {c: max_times(clean, c) for c in CINEMAS}
+baseline = state.get("max_times", {})
+for c, t in INITIAL.items():
+    if c not in baseline:
+        baseline[c] = t
 
-if (thu24 or fri25) and not state.get("thu_open"):
-    state["thu_open"] = True
-    json.dump(state, open(FILE, "w"))
-    if thu24:
-        msg = "حفلات Doomsday Infinity Vision يوم الخميس 24 ديسمبر نزلت في الماظة أو مول مصر، افتح وشوف"
-    else:
-        msg = "ظهر يوم الجمعة 25 ديسمبر في حفلات Doomsday Infinity Vision، يعني الخميس 24 غالباً اتفتح كمان (بيظهر كلمة Tomorrow). افتح وشوف"
-    alert(msg)
+summary = []
+new_alerts = []
+for c in CINEMAS:
+    times = current[c]
+    print(NAMES[c], "- أوقات MAX:", times)
+    if times is None:
+        summary.append(f"{NAMES[c]}: مفيش خانة MAX")
+        continue
+    summary.append(f"{NAMES[c]}: {' '.join(times)}")
+    if c not in baseline:
+        baseline[c] = times
+        continue
+    new = [t for t in times if t not in baseline[c]]
+    if new:
+        new_alerts.append(f"{NAMES[c]}: {' و '.join(new)}")
+        baseline[c] = baseline[c] + new
 
+state["max_times"] = baseline
 json.dump(state, open(FILE, "w"))
+
+if is_manual:
+    send("البوت شغال ✅\nأوقات MAX الحالية يوم الخميس 24:\n" + "\n".join(summary))
+
+if TEST and is_manual:
+    alert("ده اختبار بس، متقلقش")
+
+if new_alerts:
+    alert("ظهرت حفلة MAX جديدة يوم الخميس 24 ديسمبر ← " + " | ".join(new_alerts))
