@@ -1,14 +1,13 @@
 import requests, json, os, re, time
 
-URL = "https://egy.voxcinemas.com/showtimes?c=city-centre-almaza&c=mall-of-egypt&m=avengers-doomsday-infinity-vision&d=20261224"
+URL = "https://egy.voxcinemas.com/showtimes?c=city-centre-almaza&m=avengers-doomsday-infinity-vision&d=20261224"
 TOKEN = os.environ["TOKEN"]
 CHAT_IDS = [c.strip() for c in os.environ["CHAT_ID"].split(",") if c.strip()]
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 FILE = "seen.json"
 TEST = False
-CINEMAS = ["city centre almaza", "mall of egypt"]
-NAMES = {"city centre almaza": "الماظة", "mall of egypt": "مول مصر"}
-INITIAL = {"city centre almaza": ["11:15am", "3:00pm", "6:45pm"]}
+CINEMA = "city centre almaza"
+KNOWN = ["11:15am", "3:00pm", "6:45pm"]
 TIME_RE = r"\d{1,2}:\d{2}\s*[ap]m"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
@@ -58,14 +57,9 @@ def alert(text, times=5, gap=15):
             time.sleep(gap)
 
 
-def max_times(clean, cinema):
-    for m in re.finditer(re.escape(cinema), clean):
+def max_times(clean):
+    for m in re.finditer(re.escape(CINEMA), clean):
         chunk = clean[m.end(): m.end() + 800]
-        for other in CINEMAS:
-            if other != cinema:
-                i = chunk.find(other)
-                if i != -1:
-                    chunk = chunk[:i]
         mm = re.search(r"\bmax\b((?:\s*" + TIME_RE + r")+)", chunk)
         if mm:
             found = re.findall(TIME_RE, mm.group(1))
@@ -95,37 +89,25 @@ clean = re.sub(r"\s+", " ", clean).lower()
 
 print("status", r.status_code, "| حجم الصفحة", len(clean))
 
-current = {c: max_times(clean, c) for c in CINEMAS}
-baseline = state.get("max_times", {})
-for c, t in INITIAL.items():
-    if c not in baseline:
-        baseline[c] = t
+times = max_times(clean)
+print("أوقات MAX في الماظة:", times)
 
-summary = []
-new_alerts = []
-for c in CINEMAS:
-    times = current[c]
-    print(NAMES[c], "- أوقات MAX:", times)
-    if times is None:
-        summary.append(f"{NAMES[c]}: مفيش خانة MAX")
-        continue
-    summary.append(f"{NAMES[c]}: {' '.join(times)}")
-    if c not in baseline:
-        baseline[c] = times
-        continue
-    new = [t for t in times if t not in baseline[c]]
+baseline = state.get("almaza_max", KNOWN)
+new = []
+if times is not None:
+    new = [t for t in times if t not in baseline]
     if new:
-        new_alerts.append(f"{NAMES[c]}: {' و '.join(new)}")
-        baseline[c] = baseline[c] + new
+        baseline = baseline + new
 
-state["max_times"] = baseline
+state["almaza_max"] = baseline
 json.dump(state, open(FILE, "w"))
 
 if is_manual:
-    send("البوت شغال ✅\nأوقات MAX الحالية يوم الخميس 24:\n" + "\n".join(summary))
+    shown = " ".join(times) if times else "مفيش خانة MAX"
+    send(f"البوت شغال ✅\nأوقات MAX في الماظة يوم الخميس 24:\n{shown}")
 
 if TEST and is_manual:
     alert("ده اختبار بس، متقلقش")
 
-if new_alerts:
-    alert("ظهرت حفلة MAX جديدة يوم الخميس 24 ديسمبر ← " + " | ".join(new_alerts))
+if new:
+    alert("ظهرت حفلة MAX جديدة في الماظة يوم الخميس 24 ديسمبر ← " + " و ".join(new))
